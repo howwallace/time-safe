@@ -1,4 +1,5 @@
 import {pack,readSafe,lockFile,unlockFile,validateEnvelope} from './stream.mjs'
+import {checkTicket,readLimitedJson} from './network.mjs'
 import {clear,stageFile} from './storage.mjs'
 import {Buffer as B} from 'tlock-js'
 import {rsa,seal,open,time,check,maxDelay,encode} from './core.mjs'
@@ -136,8 +137,17 @@ function wipe(){
 }
 for(const k of ['text','file','load','about'])$(k).onclick=()=>choose(k)
 choose('text');updateLimits()
-function download(blob,name,label){
+function clearDownload(){
  if(url)URL.revokeObjectURL(url)
+ url=undefined
+ const link=$('save')
+ link.removeAttribute('href')
+ link.removeAttribute('download')
+ link.textContent=''
+ show('save',false)
+}
+function download(blob,name,label){
+ clearDownload()
  url=URL.createObjectURL(blob)
  Object.assign($('save'),{href:url,download:name,textContent:label})
  show('save',true)
@@ -166,14 +176,14 @@ function render(){
   if(v.salt)$('hint').textContent+=' You’ll need your password to open the safe.'
   say('act','Request unlock')
  }
- download(v.version===2?pack(v):new Blob([JSON.stringify(v)]),safeName||'time-safe-'+(v.ticket?'timed':'locked')+'.safe',v.ticket?'Save timed safe':'Save locked safe')
+ download(v.version===2?pack(v):new Blob([JSON.stringify(v)]),safeName,v.ticket?'Save timed safe':'Save locked safe')
 }
 $('reset').onclick=()=>{
  safeName=''
  for(const a of $('downloads').querySelectorAll('a'))URL.revokeObjectURL(a.href)
  $('downloads').replaceChildren()
  show('downloads',false)
- clear();clearInterval(timer);URL.revokeObjectURL(url);v=null;stage='start'
+ clear();clearInterval(timer);clearDownload();v=null;stage='start'
  wipe();closeHelp()
  for(const id of ['clock','save','reset','result','title','hint','challenge'])show(id,false)
  say('result','');show('act',true);show('start',true);$('act').disabled=false;choose('text')
@@ -246,7 +256,7 @@ async function run(){
   if(mode!=='text'&&!f)throw Error(mode==='load'?'Choose a .safe file first.':'Choose a file first.')
   if(mode==='load'){
    v=await readSafe(f)
-   safeName=v.version===2?f.name.replace(/\.safe$/i,'')+'.safe':''
+   safeName=f.name.replace(/\.safe$/i,'')+'.safe'
   }else{
    const seconds=Number($('amount').value)*Number($('units').value)
    const options={password:$('pw').value}
@@ -259,7 +269,7 @@ async function run(){
     const {value,file}=await stageFile(out=>lockFile(f,seconds,publicKey,id,out,progress,options))
     v={...value,payload:file}
    }else{
-    safeName=''
+    safeName='text.safe'
     const data=B.from($('note').value)
     if(!data.length)throw Error('Enter some text first.')
     if(data.length>10485760)throw Error('Text is limited to 10 MiB. For longer text, use '+$('file').textContent+'.')
@@ -273,14 +283,16 @@ async function run(){
   if(v.id!==id)throw Error('Use the time-safe app that created this safe.')
   const res=await fetch(ENDPOINT,{method:'POST',body:v.box,credentials:'omit',redirect:'error',signal:AbortSignal.timeout(20000)})
   if(!res.ok)throw Error('Service rejected the request. Keep your locked copy.')
-  const out=await res.json()
-  const timed={...v,round:out?.round,ticket:out?.ticket}
+  let timed
   try{
+   const out=await readLimitedJson(res)
+   timed={...v,round:out?.round,ticket:out?.ticket}
    if(!timed.ticket)throw Error()
    validateEnvelope(timed)
+   checkTicket(timed.ticket,timed.round)
    if(timed.version===2)pack(timed)
   }catch{throw Error('Invalid service reply. Keep your locked copy.')}
-  if(safeName)safeName=safeName.slice(0,-5)+'.timed.safe'
+  safeName=safeName.slice(0,-5)+'.timed.safe'
   v=timed
   render()
  }else{

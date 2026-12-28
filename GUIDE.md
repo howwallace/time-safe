@@ -10,7 +10,7 @@ Select **Lock text** or **Lock files**. Set a waiting period from 10 seconds to 
 
 Leave both password fields blank for time-only protection. Otherwise use a strong, unique passphrase and confirm it exactly. Passwords cannot be reset. Keep the password separate from the safe. The password is required to decrypt after release. It does not restrict starting the countdown. After release, weak passwords are vulnerable to offline guessing.
 
-Save the timed copy before closing. Use **Open safe** to load it. When the time lock expires, enter your password if prompted and select **Unlock with drand**. Wait for downloads to finish before clearing. Verify recovery with disposable data. The delay operator must be trusted to enforce the wait. All timed releases depend on the corresponding drand signature becoming available.
+Save the timed copy before closing. Keep both copies until recovery succeeds. The app checks the ticket format, network and round, but can only verify recovery after release. If the service reply is rejected, keep the locked copy and retry. Use **Open safe** to load it. When the time lock expires, enter your password if prompted and select **Unlock with drand**. Wait for downloads to finish before clearing. Verify recovery with disposable data. The delay operator must be trusted to enforce the wait. All timed releases depend on the corresponding drand signature becoming available.
 
 Password protection derives 256 bits locally with PBKDF2-HMAC-SHA256 (600,000 iterations, 16 random salt bytes). HKDF-SHA256 combines the 32-byte time secret as input key material with the derived bytes as salt and time-safe/password/v1 as context. The resulting AES-GCM key protects the message or file. Passwords are never sent to the worker or drand.
 
@@ -18,11 +18,11 @@ Password protection derives 256 bits locally with PBKDF2-HMAC-SHA256 (600,000 it
 
 In **Lock files**, select several files at once or use **Add more files**. Remove unwanted entries before locking. The same waiting period and optional password apply to each selection. Files are processed sequentially with independent keys. There is no app-imposed file count limit. Allow temporary space for the entire batch. If temporary storage is blocked, the browser may hold all encrypted outputs in memory.
 
-Each download appends .safe to the original name. For example, report.pdf becomes report.pdf.safe. Duplicate names in a batch get numbered suffixes, such as report.pdf (2).safe. The outer filename is visible to anyone who sees the download. You can rename it without affecting recovery. Each safe restores the original filename, so avoid overwriting earlier copies when saving decrypted files with identical names.
+Each download appends .safe to the original name. For example, report.pdf becomes report.pdf.safe. Duplicate names in a batch get numbered suffixes, such as report.pdf (2).safe. The outer filename is visible to anyone who sees the download. You can rename it without affecting recovery. Recovery replaces unsafe filename characters with underscores, removes trailing spaces and dots, and uses recovered-file for empty or reserved names. Check the suggested name before saving to avoid overwriting an earlier copy.
 
 Choose **Save all** and allow multiple downloads, or use **Save** on individual rows. Check that every download finishes before clearing. If a batch only partly succeeds, save those results and retry the remaining files separately. Original files stay untouched.
 
-Open each file independently with **Open safe**. **Request unlock** starts only that file’s countdown. Save the resulting .timed.safe copy.
+Open each file independently with **Open safe**. **Request unlock** starts only that file’s countdown. Save the timed copy. For example, report.pdf.safe becomes report.pdf.timed.safe.
 
 ## Compatibility and limits
 

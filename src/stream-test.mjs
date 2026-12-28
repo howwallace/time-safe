@@ -2,7 +2,7 @@ import {strict as assert} from 'node:assert'
 import {readFileSync} from 'node:fs'
 import {randomBytes,createHash} from 'node:crypto'
 import {issue} from './test-delay.mjs'
-import {generate,time,seal,open} from './core.mjs'
+import {generate,time,seal,open,downloadName} from './core.mjs'
 import {readSafe,pack,lockFile,unlockFile} from './stream.mjs'
 const fixture=JSON.parse(readFileSync('fixture.json'))
 const pair=await generate()
@@ -41,3 +41,17 @@ for(const size of [0,1,C-1,C,C+1,2*C+17]){
  }
 }
 console.log('PASS v1 compatibility, empty and boundary files, binary recovery, size, filename, truncation, duplicate, reordered and corrupted chunks')
+
+for(const name of ['', '.', '..', '  ', 'NUL.txt', 'com1', 'AUX.'])
+ assert.equal(downloadName(name),'recovered-file')
+assert.equal(downloadName('x/y\\z\0.txt'),'x_y_z_.txt')
+const legacy=await seal(Buffer.from('legacy'),'a\\b.txt',15,pair.publicKey,id)
+assert.equal((await open(await request(legacy))).name,'a_b.txt')
+for(const [name,expected] of [['a\\b.txt','a_b.txt'],['\ufeff例.txt','\ufeff例.txt'],['','recovered-file']]){
+ const parts=[],out=[]
+ const v=await lockFile(new File(['ok'],name),15,pair.publicKey,id,{write:b=>parts.push(b)},noop)
+ const timed=await readSafe(pack({...await request(v),payload:new Blob(parts)}))
+ assert.equal(await unlockFile(timed,{write:b=>out.push(b)},noop),expected)
+ assert.equal(Buffer.concat(out).toString(),'ok')
+}
+console.log('PASS safe download names, legacy file recovery and leading Unicode BOM')

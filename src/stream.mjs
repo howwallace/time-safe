@@ -1,6 +1,6 @@
-import {prepare,encode,recover,time} from './core.mjs'
+import {prepare,encode,recover,time,downloadName} from './core.mjs'
 const chunk=4*1024*1024, header=8192, magic='TIME-SAFE/2\n'
-const utf=new TextEncoder(), text=new TextDecoder('utf-8',{fatal:true})
+const utf=new TextEncoder(), text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
 function valid(ok){if(!ok)throw Error('Incomplete or invalid safe. Keep the original.')}
 export function pack(v){
  const {version,box,id,size,meta,salt,ticket,round,payload}=v
@@ -59,7 +59,6 @@ export async function lockFile(f,seconds,publicKey,id,output,progress,options){
 export async function unlockFile(v,output,progress,password){
  const key=await recover(v,password)
  const name=text.decode(await crypto.subtle.decrypt(params(v,0),key,Uint8Array.from(atob(v.meta),c=>c.charCodeAt(0))))
- valid(name&&!/[\/\\\x00]/.test(name)&&name!=='.'&&name!=='..')
  await transform(v,v.payload,key,output,progress,true)
- return name
+ return downloadName(name)
 }

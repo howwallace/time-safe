@@ -1,4 +1,11 @@
 import {Buffer as B,defaultChainInfo as net,defaultChainUrl,roundTime,timelockDecrypt} from 'tlock-js'
+import {readLimitedJson} from './network.mjs'
+export function downloadName(name){
+ if(typeof name!=='string')throw Error('Invalid filename.')
+ const clean=name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[ .]+$/,'')
+ if(!clean||/^(con|prn|aux|nul|com[1-9]|lpt[1-9]) *(\.|$)/i.test(clean))return 'recovered-file'
+ return clean
+}
 export const rsa={name:'RSA-OAEP',hash:'SHA-256'}
 export const generate=()=>crypto.subtle.generateKey({...rsa,modulusLength:3072,publicExponent:new Uint8Array([1,0,1])},true,['encrypt','decrypt'])
 export const encode=x=>B.from(x).toString('base64')
@@ -52,7 +59,7 @@ export async function recover(v,password){
   if(r!==v.round)throw Error('Round mismatch')
   const res=await fetch(defaultChainUrl+'/public/'+r,{signal:AbortSignal.timeout(15000),credentials:'omit'})
   if(!res.ok)throw Error('Beacon unavailable')
-  return res.json()
+  return readLimitedJson(res)
  }}
  const raw=await timelockDecrypt(v.ticket,client)
  try{
@@ -63,5 +70,6 @@ export async function open(v,password){
   const key=await recover(v,password)
   const plain=B.from(await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(v.iv),additionalData:B.from(v.box)},key,decode(v.body)))
   const i=plain.indexOf(10)
-  return {name:JSON.parse(plain.subarray(0,i).toString()),data:plain.subarray(i+1)}
+  const name=JSON.parse(plain.subarray(0,i).toString())
+  return {name:name===null?null:downloadName(name),data:plain.subarray(i+1)}
 }

@@ -65,7 +65,7 @@ try{
   const headers={'Access-Control-Allow-Origin':'*'}
   if(invalidReply){
    invalidReply=false
-   return route.fulfill({headers,json:{round:-1,ticket:'invalid'}})
+   return route.fulfill({headers,json:{round:fixture.round,ticket:'invalid'}})
   }
   requests++
   const clock=Date.now
@@ -150,6 +150,12 @@ try{
  await p.fill('#amount','15')
  await p.selectOption('#units','1')
  await p.click('#act')
+ const reset=async()=>{
+  await p.click('#reset')
+  for(const attr of ['href','download'])assert.equal(await p.getAttribute('#save',attr),null)
+  assert.equal(await p.textContent('#save'),'')
+  assert.equal(await p.locator('#downloads a').count(),0)
+ }
  const check=async expected=>{
  await p.waitForFunction(s=>document.querySelector('#act').textContent===s||document.querySelector('#error').textContent,expected)
  assert.equal(await p.innerText('#error'),'')
@@ -165,13 +171,17 @@ try{
   await p.setInputFiles('#pick',path+name)
   await p.click('#act')
   await check(action)
+  assert.equal(await p.getAttribute('#save','download'),engine+'-'+name)
   if(name==='timed.safe')await p.fill('#answer','example-test')
   await p.click('#act')
   if(name==='locked.safe'){
    await p.waitForFunction(()=>document.querySelector('#error').textContent.includes('Keep your locked copy.'))
    assert.equal(await p.innerText('#act'),'Request unlock')
+   assert.equal(await p.getAttribute('#save','download'),engine+'-locked.safe')
+   assert.equal(await p.innerText('#save'),'Save locked safe')
    await p.click('#act')
    await check('Unlock with drand')
+   assert.equal(await p.getAttribute('#save','download'),engine+'-locked.timed.safe')
    await save('#save','timed.safe')
   }
  }
@@ -179,7 +189,7 @@ try{
  assert.equal(await p.innerText('#error'),'')
  await save('#save','out.bin')
  assert.deepEqual(fs.readFileSync(path+'out.bin'),data)
- await p.click('#reset')
+ await reset()
  assert.equal(requests,1)
  await p.fill('#note','delayed message')
  for(const [unit,max] of [[1,2592000],[60,43200],[3600,720],[86400,30]]){
@@ -192,7 +202,7 @@ try{
  await p.fill('#amount','30')
  await p.click('#act')
  await check('Request unlock')
- await p.click('#reset')
+ await reset()
  await p.fill('#note','delayed message')
  await p.selectOption('#units','1')
  await p.fill('#amount','15')
@@ -200,8 +210,10 @@ try{
  await p.fill('#confirm','secret 12345')
  await p.click('#act')
  await check('Request unlock')
+ assert.equal(await p.getAttribute('#save','download'),'text.safe')
  await p.click('#act')
  await check('Unlock with drand')
+ assert.equal(await p.getAttribute('#save','download'),'text.timed.safe')
  await save('#save','text.safe')
  await p.close()
  p=await page()
@@ -210,6 +222,7 @@ try{
  await p.setInputFiles('#pick',path+'text.safe')
  await p.click('#act')
  await check('Unlock with drand')
+ assert.equal(await p.getAttribute('#save','download'),engine+'-text.safe')
  await p.fill('#answer','test incorrect')
  await p.click('#act')
  await p.waitForFunction(()=>document.querySelector('#error').textContent)
@@ -219,7 +232,7 @@ try{
  await p.waitForSelector('#result')
  assert.equal(await p.innerText('#result'),'delayed message')
  assert.equal(requests,2)
- await p.click('#reset')
+ await reset()
  await p.click('#file')
  const checkAction=async selector=>{
   const action=p.locator(selector).first()
@@ -302,8 +315,7 @@ try{
   assert.deepEqual(Buffer.concat(bytes),parts[i].buffer)
  }
  assert.equal(boxes.size,3)
- await p.click('#reset')
- assert.equal(await p.locator('#downloads a').count(),0)
+ await reset()
  assert.equal(requests,2)
  console.log('PASS',engine)
 } finally {await browser.close();fs.rmSync(root,{recursive:true,force:true})}

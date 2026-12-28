@@ -27,11 +27,8 @@ export async function readSafe(file){
 export function validateEnvelope(v){
  if(v.salt!==undefined)valid(typeof v.salt==='string'&&/^[A-Za-z0-9+/]{22}==$/.test(v.salt))
  if(v.ticket!==undefined||v.round!==undefined)valid(Number.isSafeInteger(v.round)&&v.round>0&&Number.isFinite(new Date(time(v.round)).getTime())&&typeof v.ticket==='string'&&v.ticket.length>0&&v.ticket.length<=4096)
- if(v.id==='quicknet')valid(v.ticket&&v.box==='fixed:'+v.round)
- else{
-  valid(typeof v.box==='string'&&/^[A-Za-z0-9+/]{512}$/.test(v.box))
-  valid(typeof v.id==='string' && /^[a-zA-Z0-9+/]{43}=$/.test(v.id))
- }
+ valid(typeof v.box==='string'&&/^[A-Za-z0-9+/]{512}$/.test(v.box))
+ valid(typeof v.id==='string' && /^[a-zA-Z0-9+/]{43}=$/.test(v.id))
 }
 // A fresh key per file. Counter zero authenticates the filename, 1..N the data.
 // Length and envelope are authenticated even for an empty file.

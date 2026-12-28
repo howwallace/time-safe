@@ -1,7 +1,7 @@
 import {pack,readSafe,lockFile,unlockFile,validateEnvelope} from './stream.mjs'
 import {clear,stageFile} from './storage.mjs'
 import {Buffer as B} from 'tlock-js'
-import {rsa,seal,open,time,check,encode} from './core.mjs'
+import {rsa,seal,open,time,check,maxDelay,encode} from './core.mjs'
 const $=id=>document.getElementById(id)
 const say=(id,t)=>$(id).textContent=t
 const show=(id,on)=>$(id).hidden=!on
@@ -123,21 +123,19 @@ for(const id of ['timing','advice']){
 }
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('.helper'))closeHelp()})
 document.addEventListener('keydown',e=>{if(e.key==='Escape'||e.key==='Tab')closeHelp()})
-function schedule(){
- closeHelp()
- const fixed=$('policy').value==='fixed'
- show('date',fixed);show('delay',!fixed)
- say('timing',fixed?'The time lock expires at the selected local date and time ('+Intl.DateTimeFormat().resolvedOptions().timeZone+').':'The time lock expires after the specified waiting period. Anyone with a copy of the safe can start the countdown.')
- $('policy').setAttribute('aria-describedby','timing')
+function updateLimits(){
+ const unit=Number($('units').value)
+ $('amount').min=Math.ceil(10/unit)
+ $('amount').max=maxDelay/unit
 }
-$('policy').onchange=schedule
+$('units').onchange=updateLimits
 function wipe(){
  files.length=0
  for(const id of ['pw','confirm','answer','note','pick'])$(id).value=''
  selection()
 }
 for(const k of ['text','file','load','about'])$(k).onclick=()=>choose(k)
-choose('text');schedule()
+choose('text');updateLimits()
 function download(blob,name,label){
  if(url)URL.revokeObjectURL(url)
  url=URL.createObjectURL(blob)
@@ -176,7 +174,7 @@ $('reset').onclick=()=>{
  $('downloads').replaceChildren()
  show('downloads',false)
  clear();clearInterval(timer);URL.revokeObjectURL(url);v=null;stage='start'
- wipe();$('policy').value='delay';$('date').value='';schedule()
+ wipe();closeHelp()
  for(const id of ['clock','save','reset','result','title','hint','challenge'])show(id,false)
  say('result','');show('act',true);show('start',true);$('act').disabled=false;choose('text')
 }
@@ -188,7 +186,7 @@ function progress(done,total){
 async function lockBatch(seconds,publicKey,id,options){
  const names=new Set(),suffix=new Map()
  const count=files.length
- let made=0,releaseRound
+ let made=0
  const storage={}
  for(const [i,f] of files.entries()){
   const prefix='File '+(i+1)+' of '+count+' — '
@@ -200,7 +198,6 @@ async function lockBatch(seconds,publicKey,id,options){
   update(0,1)
   try{
    const {value,file}=await stageFile(out=>lockFile(f,seconds,publicKey,id,out,update,options),storage)
-   releaseRound=value.round
    const blob=pack({...value,payload:file})
    const base=f.name.normalize().toLowerCase()
    let n=suffix.get(base)||1,name=f.name
@@ -219,7 +216,7 @@ async function lockBatch(seconds,publicKey,id,options){
    const failure=document.createElement('p')
    failure.textContent=f.name+' — '+(e.name==='QuotaExceededError'?'Insufficient temporary storage.':e.message)
    $('downloads').append(failure)
-   if(e.name==='QuotaExceededError'||options.deadline<=Date.now())break
+   if(e.name==='QuotaExceededError')break
   }
  }
  if(!made){
@@ -233,7 +230,7 @@ async function lockBatch(seconds,publicKey,id,options){
  for(const id of ['title','hint','downloads','reset'])show(id,true)
  fade($('downloads'))
  say('title',made===count?count+' files locked':made+' of '+count+' files locked')
- say('hint',(options.deadline?'Time lock expires at '+new Date(time(releaseRound)).toLocaleString()+'. ':'To start a countdown, open that safe and select Request unlock. ')+'Allow multiple downloads or save individually. Check your downloads before clearing.')
+ say('hint','Open each safe and select Request unlock to start its countdown. Allow multiple downloads or save individually. Check your downloads before clearing.')
  say('act','Save all')
 }
 async function saveAll(){
@@ -254,12 +251,7 @@ async function run(){
    const seconds=Number($('amount').value)*Number($('units').value)
    const options={password:$('pw').value}
    if(options.password!==$('confirm').value)throw Error('Passwords do not match.')
-   if($('policy').value==='fixed'){
-    const value=$('date').value
-    const d=new Date(value)
-    if(!value||!Number.isFinite(+d)||d.getHours()!==Number(value.slice(11,13)))throw Error('Choose a valid local date and time.')
-    options.deadline=+d
-   }else check(seconds)
+   check(seconds)
    const {id,publicKey}=await keys
    if(mode==='file'){
     if(files.length>1)return lockBatch(seconds,publicKey,id,options)

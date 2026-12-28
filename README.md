@@ -1,31 +1,25 @@
 # time-safe
 
-Lock a note or files in a standalone HTML app. Choose a release date or start a waiting period later. You can add a password to either policy.
+Lock text or files locally in a standalone HTML app. Choose a waiting period of **10 seconds to 30 days** and an optional password. The countdown starts when someone requests access. A safe can remain locked for longer than 30 days before that request.
 
-For example, put a cooling-off period on access to an administrator password, or prepare a message that can be read after a particular date. **This is an unaudited prototype.** Try a complete recovery with disposable data first. Keep a separate recovery plan for anything valuable.
+For example, require a 24-hour wait before retrieving an administrator password. **This is an unaudited prototype.** Try a complete recovery with disposable data first. Always keep an independent way to regain administrator access.
 
 ## Start here
 
 1. Download **time-safe.html** from [GitHub Releases](https://github.com/howwallace/time-safe/releases), or extract [time-safe.html](time-safe.html) from the source ZIP. Open the file in a current browser. It can run directly from a USB drive. No account, installation or setup is required.
-2. Choose **Lock text** or **Lock files**, select a policy and optionally confirm a password. Lock locally and save the result. For a batch, save each file or allow multiple downloads for **Save all**.
-3. Use **Open safe** to load a saved copy. Follow the steps below, then compare the recovered text or file with the original.
-
-The ready-to-use app uses the maintainer's shared [dlay](https://github.com/howwallace/dlay) worker for **After delay**. This experimental service is free and has no availability guarantee. The operator can access the time secret when you request a countdown. If the service disappears before you save a timed copy, you may lose access permanently. You can also [deploy your own worker](#deploy-a-worker). **On date** works without any worker.
-
-| Policy | When the clock starts | What to save |
-| --- | --- | --- |
-| **On date** | Choose a future local date and time when locking. Check the displayed time and time zone. | Save the timed safe immediately. The worker is never contacted. |
-| **After delay** | Choose 10 seconds to 365 days when locking. The worker starts the wait when it processes **Request unlock**. | Save the locked safe. After requesting access, **Save timed safe** before closing. Keep both copies until recovery succeeds. |
+2. Choose **Lock text** or **Lock files**, choose a waiting period and optionally confirm a password. Lock locally and select **Save locked safe**. For a batch, save each file or allow multiple downloads for **Save all**.
+3. When ready, choose **Open safe**, load the locked copy and select **Request unlock**. The worker starts the wait when it processes your request. Select **Save timed safe** before closing. Keep both copies until recovery succeeds.
 
 At release, open the timed safe, enter any required password and choose **Unlock with drand** while online. The app uses the first Quicknet round at or after the deadline. Rounds are scheduled every three seconds. Publication and network delays can extend the wait. Nothing opens automatically.
+
+The ready-to-use app uses the maintainer's shared [dlay](https://github.com/howwallace/dlay) worker. This experimental service is free and has no availability guarantee. The operator can access the time secret when you request a countdown. If the service disappears before you save a timed copy, you may lose access permanently. You can also [deploy your own worker](#deploy-a-worker).
 
 ## How it works
 
 ```text
 Browser     content + fresh secret (+ optional password) → encrypted .safe
-  On date     secret → future Quicknet round → timed safe
-  After delay secret + wait → encrypted envelope → locked safe
-              envelope → worker → ticket for a future round → timed safe
+            secret + wait → encrypted envelope → locked safe
+On request  envelope → worker → ticket for a future round → timed safe
 At release  public Quicknet signature → browser → local recovery
 ```
 
@@ -36,6 +30,8 @@ Each file gets its own secret. The delay worker decrypts only the envelope, adds
 This is optional. [dlay](https://github.com/howwallace/dlay) is the separate open-source worker. Follow its [no-terminal deployment guide](https://github.com/howwallace/dlay#deploy-without-a-terminal) for GitHub and Vercel Hobby. Download [setup.html](setup.html), open it locally and use **Create a key for a new deployment**. Save the app paired with the new production domain. The standard download will continue to use the shared service.
 
 ## Upgrade
+
+This release supports delayed safes only. Fixed-date safes require an earlier client. The updated worker rejects locked copies with delays over 30 days. Previously issued timed copies of delayed safes still work.
 
 For the shared service, download the new **time-safe.html** and keep the old app until you verify recovery. If you used the shared alpha.1 app, download the current app directly. Setup preserves the old address. The shared service moved to `dlay-purware.vercel.app` and kept the same public key, so existing locked copies still work with the new app.
 

@@ -1,4 +1,4 @@
-import {Buffer as B,defaultChainInfo as net,defaultChainUrl,roundTime,timelockEncrypt,timelockDecrypt} from 'tlock-js'
+import {Buffer as B,defaultChainInfo as net,defaultChainUrl,roundTime,timelockDecrypt} from 'tlock-js'
 export const rsa={name:'RSA-OAEP',hash:'SHA-256'}
 export const generate=()=>crypto.subtle.generateKey({...rsa,modulusLength:3072,publicExponent:new Uint8Array([1,0,1])},true,['encrypt','decrypt'])
 export const encode=x=>B.from(x).toString('base64')
@@ -7,8 +7,9 @@ const decode=x=>B.from(x,'base64')
 export const label={name:rsa.name,label:B.from('After / delay / v1')}
 const chain=()=>({info:async()=>net})
 export const time=r=>roundTime(net,r)
+export const maxDelay=30*86400
 export function check(seconds){
- if(!Number.isInteger(seconds)||seconds<10||seconds>31536000)throw Error('Choose a delay between 10 seconds and 365 days.')
+ if(!Number.isInteger(seconds)||seconds<10||seconds>maxDelay)throw Error('Choose a delay between 10 seconds and 30 days.')
 }
 const aes=(raw,use)=>crypto.subtle.importKey('raw',raw,'AES-GCM',false,[use])
 // Combine the secret released by drand with a password-derived salt.
@@ -24,23 +25,14 @@ async function contentKey(raw,salt,password,use){
   return await crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:bits,info:utf.encode('time-safe/password/v1')},secret,{name:'AES-GCM',length:256},false,[use])
  }finally{new Uint8Array(bits).fill(0)}
 }
-export async function prepare(seconds,publicKey,id,{deadline,password}={}){
+export async function prepare(seconds,publicKey,id,{password}={}){
  const bytes=B.alloc(36)
  const raw=bytes.subarray(4)
  crypto.getRandomValues(raw)
  try{
-  let envelope
-  if(deadline!==undefined){
-   if(!Number.isSafeInteger(deadline)||deadline<=Date.now())throw Error('Choose a future date and time.')
-   const round=1+Math.ceil((deadline-net.genesis_time*1000)/(net.period*1000))
-   if(round<=0||!Number.isFinite(new Date(time(round)).getTime()))throw Error('Invalid date.')
-   const ticket=await timelockEncrypt(round,raw,{chain})
-   envelope={id:'quicknet',box:'fixed:'+round,round,ticket}
-  }else{
-   check(seconds)
-   bytes.writeUInt32BE(seconds)
-   envelope={id,box:encode(await crypto.subtle.encrypt(label,publicKey,bytes))}
-  }
+  check(seconds)
+  bytes.writeUInt32BE(seconds)
+  const envelope={id,box:encode(await crypto.subtle.encrypt(label,publicKey,bytes))}
   if(password)envelope.salt=encode(crypto.getRandomValues(new Uint8Array(16)))
   const key=await contentKey(raw,envelope.salt,password,'encrypt')
   return {key,envelope}

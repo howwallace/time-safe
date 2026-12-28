@@ -9,11 +9,8 @@ nav{padding:5px;gap:4px;background:#eff1f3;border-radius:13px;margin-bottom:20px
 #details{display:grid;grid-template-columns:minmax(0,1fr);padding:18px 0 6px}
 #details>*{grid-area:1/1}
 #details .inactive{visibility:hidden;pointer-events:none}
-#when,.heading{position:relative}
-.heading{display:flex;align-items:center;margin-bottom:8px}
+.heading{position:relative;display:flex;align-items:center;margin-bottom:8px}
 .heading label{margin:0}
-#when{gap:0}
-#when select{margin-left:auto}
 .helper{display:flex;align-items:center}
 .helper button{width:26px;height:22px;padding:0;border:none;color:#57616a;display:grid;place-items:center}
 .helper button::after{content:"i";font:550 11px/14px 'Space Grotesk',sans-serif;border:1px solid #849099;border-radius:50%;width:14px;height:14px}
@@ -21,13 +18,10 @@ nav{padding:5px;gap:4px;background:#eff1f3;border-radius:13px;margin-bottom:20px
 .tip{position:absolute;z-index:2;left:0;bottom:100%;width:min(100%,345px);padding:12px 14px;border-radius:10px;background:#343d45;color:white;font:400 13px/1.5 'Space Grotesk',sans-serif;box-shadow:0 4px 14px #32383f20;overflow-wrap:anywhere}
 .tip.below{bottom:auto;top:100%}
 .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-#delay>*,#passrow input,#date{display:block;box-sizing:border-box;width:100%;height:46px;border:1px solid #d4d9dc;border-radius:10px;padding:0 13px;font:inherit;background-color:white;-webkit-appearance:none;appearance:none}
+#delay>*,#passrow input{display:block;box-sizing:border-box;width:100%;height:46px;border:1px solid #d4d9dc;border-radius:10px;padding:0 13px;font:inherit;background-color:white;-webkit-appearance:none;appearance:none}
 select{-webkit-appearance:none;appearance:none;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%2332383f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:16px}
 #delay #units{padding-right:34px}
-label,#when{display:block;font-size:13px;font-weight:520;line-height:22px;margin:0 0 8px}
-#when{display:flex;align-items:center;justify-content:space-between}
-#when label{margin:0}
-#policy{width:auto;max-width:65%;height:22px;font:inherit;line-height:22px;padding:0 23px 0 8px;background-color:#eff1f3;background-position:right 5px center;border:0;border-radius:6px}
+label{display:block;font-size:13px;font-weight:520;line-height:22px;margin:0 0 8px}
 #passrow{margin-top:18px}
 #guide{display:flex;flex-direction:column;justify-content:center;gap:14px;margin:0;padding-left:22px;font-size:14px;color:#5b646d}
 #guide li{padding-left:4px}
@@ -38,12 +32,11 @@ label,#when{display:block;font-size:13px;font-weight:520;line-height:22px;margin
 @media(max-width:380px){nav{gap:0;padding:3px}nav button{font-size:12px!important}nav button:last-child{width:79%}}
 #act,a{display:flex;align-items:center;justify-content:center;text-decoration:none;background:#465059;color:white;height:48px;border:none;margin-top:12px}a{background:#eff1f3;color:#465059}#reset{margin-top:10px;border:0;font-size:14px}
 h1{font:490 26px/1.25 'Space Grotesk',sans-serif;letter-spacing:-.6px;margin:0}#clock{font:450 clamp(30px,8vw,40px)/1.2 'Space Grotesk',sans-serif;letter-spacing:.025em;font-variant-numeric:tabular-nums;margin:18px 0}#result{background:#eff1f3;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere}#error{color:#32383f;font-size:14px}#error:not(:empty){margin-top:10px}footer{padding:15px 6px;overflow-wrap:anywhere;font-size:12px}#busy{margin:10px 0}progress{width:100%;accent-color:#465059}
-[hidden]{display:none!important}@media(max-width:470px){#delay>*,#passrow input,#date{padding:0 9px;font-size:14px}nav button{font-size:13px}}
+[hidden]{display:none!important}@media(max-width:470px){#delay>*,#passrow input{padding:0 9px;font-size:14px}nav button{font-size:13px}}
 
 ::placeholder{color:#6b7379;opacity:1}
 nav .on{color:#303a41}
-#policy{color:#42494f}
-#note,#delay>*,#passrow input,#date,#answer{background-color:#fdfdfd}
+#note,#delay>*,#passrow input,#answer{background-color:#fdfdfd}
 #hint{min-height:42px;font-size:14px;line-height:1.5;margin:10px 0 0}
 #act:disabled{background:#eff1f3;color:#5b646d;opacity:1}
 #save{background:#465059;color:white;font-weight:535}
@@ -83,9 +76,8 @@ footer{font-size:13px;line-height:1.38}
 <div id=queue hidden aria-label="Selected files"></div>
 <button hidden id=browse><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="#57616a" stroke-width="1.6" stroke-linejoin="round"><path d="M2 18V5h7l2 3h10v4M2 19l3-8h18l-3 8Z"/></svg><span id=filename></span><span id=sub></span></button>
 <div id=details><div id=options>
-<div id=when class=row><label for=policy>Unlock</label><span class=helper><button type=button id=timingBtn aria-label="How the time lock works" aria-expanded=false aria-controls=timing aria-describedby=timing></button><span class=tip id=timing role=tooltip hidden></span></span><select id=policy><option value=delay>After delay</option><option value=fixed>On date</option></select></div>
-<div class=row id=delay><input type=number id=amount aria-label="Waiting period" min=1 value=12><select id=units aria-label="Time unit"><option value=1>Seconds</option><option value=60>Minutes</option><option selected value=3600>Hours</option><option value=86400>Days</option></select></div>
-<input hidden id=date step=1 type=datetime-local aria-label="Release date and time in your local time zone">
+<div id=when class=heading><label for=amount>Waiting period</label><span class=helper><button type=button id=timingBtn aria-label="How the time lock works" aria-expanded=false aria-controls=timing aria-describedby=timing></button><span class=tip id=timing role=tooltip hidden>Choose 10 seconds to 30 days. Anyone with a copy can start the countdown by requesting access.</span></span></div>
+<div class=row id=delay><input type=number id=amount aria-describedby=timing min=1 value=12><select id=units aria-label="Time unit"><option value=1>Seconds</option><option value=60>Minutes</option><option selected value=3600>Hours</option><option value=86400>Days</option></select></div>
 <div id=passrow><div class=heading><label for=pw>Password (optional)</label><span class=helper><button type=button id=adviceBtn aria-label="How password protection works" aria-expanded=false aria-controls=advice aria-describedby=advice></button><span class=tip id=advice role=tooltip hidden>Once the time lock expires, anyone with a copy can open the safe unless a password is set. Forgotten passwords cannot be recovered.</span></span></div>
 <div class=row><input type=password autocomplete=new-password id=pw aria-describedby=advice placeholder="Password"><input type=password autocomplete=new-password id=confirm aria-label="Confirm password" placeholder="Confirm"></div>
 </div>
@@ -96,10 +88,9 @@ footer{font-size:13px;line-height:1.38}
 <li>When the time lock expires, enter your password if prompted and select Unlock with drand.</li>
 </ol></div>
 <div id=info hidden>
-<p>Time-safe encrypts your content locally using a randomly generated secret, optionally combined with a password. The secret itself is then encrypted according to your chosen unlock policy.</p>
-<div><h3>On date</h3>
-<p>Drand is a distributed network that publishes a new cryptographic signature every three seconds. A secret can be encrypted against a future signature such that it can only be decrypted once that signature is published.</p></div>
-<div><h3>After delay</h3>
+<p>Time-safe encrypts your content locally using a randomly generated secret, optionally combined with a password.</p>
+<div><h3>Waiting period</h3>
+<p>Choose 10 seconds to 30 days. The wait starts when the worker processes a request for access.</p>
 <p>The app encrypts the secret and waiting period with the configured worker’s public key. Trust the operator to enforce the delay. If the worker disappears before you save a timed copy, you may lose access.</p>
 <p>When you request access, the server decrypts this package, adds the waiting period to the current time, and re-encrypts the secret against the corresponding future drand signature. The server returns the newly encrypted secret without storing any user data.</p></div>
 <div><h3>Opening a safe</h3>

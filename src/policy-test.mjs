@@ -10,8 +10,8 @@ const clock=Date.now
 const data=Buffer.from('élevation 123')
 globalThis.fetch=async()=>Response.json(fixture)
 const noop=()=>{}
-for(const fixed of [false,true])for(const password of ['','plaîn text 🐚'])for(const file of [false,true]){
- const options={password,...(fixed?{deadline}:{})}
+for(const password of ['','plaîn text 🐚'])for(const file of [false,true]){
+ const options={password}
  Date.now=()=>deadline-15000
  let v
  if(file){
@@ -21,7 +21,7 @@ for(const fixed of [false,true])for(const password of ['','plaîn text 🐚'])fo
  }else v=await seal(data,null,15,pair.publicKey,id,options)
  const save=()=>readSafe(file?pack(v):new Blob([JSON.stringify(v)]))
  v=await save()
- if(!fixed)Object.assign(v,await issue(v.box,pair.privateKey))
+ Object.assign(v,await issue(v.box,pair.privateKey))
  v=await save()
  assert.equal(v.round,fixture.round)
  const read=async pw=>{
@@ -41,5 +41,12 @@ for(const fixed of [false,true])for(const password of ['','plaîn text 🐚'])fo
  }
  assert.deepEqual(await read(password),data)
 }
-await assert.rejects(seal(data,null,15,pair.publicKey,id,{deadline}))
-console.log('PASS both policies, password on/off, text/file, wrong or missing passwords, early access, past dates')
+for(const seconds of [9,2592001,10.5])await assert.rejects(seal(data,null,seconds,pair.publicKey,id),/30 days/)
+for(const seconds of [10,2592000]){
+ const v=await seal(data,null,seconds,pair.publicKey,id)
+ assert.equal(v.ticket,undefined)
+ assert.equal((await issue(v.box,pair.privateKey)).seconds,seconds)
+ const fixed={...v,id:'quicknet',box:'fixed:1',ticket:'legacy',round:1}
+ await assert.rejects(readSafe(new Blob([JSON.stringify(fixed)])))
+}
+console.log('PASS delay limits, password on/off, text/file, wrong or missing passwords, early access, unsupported fixed-date input')

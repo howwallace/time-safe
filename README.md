@@ -37,7 +37,7 @@ This is optional. [dlay](https://github.com/howwallace/dlay) is the separate ope
 
 ## Upgrade
 
-For the shared service, download the new **time-safe.html** and keep the old app until you verify recovery. Switching workers cannot migrate an existing locked safe.
+For the shared service, download the new **time-safe.html** and keep the old app until you verify recovery. If you used the shared alpha.1 app, download the current app directly. Setup preserves the old address. The shared service moved to `dlay-purware.vercel.app` and kept the same public key, so existing locked copies still work with the new app.
 
 For a custom worker, open the new setup page and choose **Choose existing app**. Select the old configured HTML, verify the displayed domain, then save the new app. Setup reads the public key and URL locally. **Do not generate a replacement key.** Keep the old app and worker available while testing old and new safes. For worker updates, review the release changes and keep the same project, stable domain and production key.
 

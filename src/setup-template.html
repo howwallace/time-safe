@@ -1,0 +1,79 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>time-safe setup</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"><style>
+*{box-sizing:border-box}body{margin:0;background:#f1f2f3;color:#32383f;font:16px/1.5 'Space Grotesk',sans-serif}main{width:min(94%,580px);margin:5vh auto}header,nav,.row{display:flex;align-items:center;gap:10px}header{justify-content:space-between;padding:0 4px 18px}strong{font:490 29px/1.2 'Space Grotesk',sans-serif;letter-spacing:-.85px;color:#39434a}small,.tag{font:520 11px 'Space Grotesk',sans-serif;letter-spacing:1.5px;text-transform:uppercase}.tag{background:#eff1f3;padding:7px 12px;border-radius:20px}article{background:white;border:1px solid #dfe2e4;border-radius:22px;padding:clamp(20px,5vw,36px);box-shadow:0 12px 36px #32383f09}h1{font:490 26px/1.25 'Space Grotesk',sans-serif;margin:0 0 10px}p{color:#5b646d;margin:8px 0 20px;font-size:15px}nav{padding:5px;background:#eff1f3;border-radius:12px;margin:24px 0}button,input,textarea,select,a{font:inherit;border:1px solid #d4d9dc;padding:12px;border-radius:9px;background:white;color:inherit;width:100%}button,a{font-weight:520;cursor:pointer}button:hover,a:hover{filter:brightness(.95)}button:disabled{opacity:.5;cursor:wait}nav button{background:transparent;border:0;padding:9px}nav .on{background:white;box-shadow:0 2px 6px #303a4114}textarea{resize:vertical;display:block}label{display:block;font-size:14px;font-weight:520;margin:18px 0 7px}.primary,a{display:block;text-align:center;background:#465059;color:white;margin-top:22px;text-decoration:none}footer{padding:18px 10px;font-size:13px;color:#57616a}#error{color:#32383f;margin-top:12px}#clock{font:inherit;margin:16px 0}#result{white-space:pre-wrap;overflow-wrap:anywhere;background:#eff1f3;padding:16px}#reset{background:none;border:0;font-size:14px;margin-top:12px}[hidden]{display:none!important}svg{vertical-align:-5px;margin-right:10px}input[type=file]{font-size:14px}#again{font-size:14px;margin-top:12px}
+summary{cursor:pointer}b{font-weight:580}:root{accent-color:#465059}::selection{background:#465059;color:white}#error:not(:empty){border-left:3px solid #57616a;padding-left:10px;font-weight:520}:focus-visible{outline:3px solid #57616a;outline-offset:2px}</style><main><header><strong>time-safe</strong><span class=tag id=mode>Setup</span></header>
+<article><h1>Upgrade time-safe</h1>
+<p>Choose your current time-safe HTML file. This page reads its public key and worker address locally, without running the file. Keep the old app until you verify the upgrade.</p>
+<input type=file id=old hidden accept=".html"><button onclick="document.getElementById('old').click()">Choose existing app</button>
+<p id=found></p><button class=primary id=upgrade hidden>Save app</button>
+<hr style="margin:28px 0;border:1px solid #dfe2e4">
+<details><summary>Create a key for a new deployment</summary>
+<p>This page works offline. Keep it open until you save the app. Use disposable messages only.</p>
+<label>1 &nbsp; Create the worker key</label>
+<p>In Vercel, add a production secret named <b>PRIVATE_KEY</b>. Back it up securely offline and paste the entire value below. Keep it out of GitHub, messages and screenshots.</p>
+<button class=primary id=gen>Generate key</button>
+<section hidden id=details>
+<input type=password id=secret readonly autocomplete=off aria-label="Private key">
+<button id=copy>Copy private key</button>
+<p id=status role=status></p>
+<label for=domain>2 &nbsp; Enter the production domain</label>
+<p>After deployment, copy the stable URL from the Vercel project overview. Keep this app paired with that deployment.</p>
+<input id=domain placeholder="your-project.vercel.app" autocomplete=off>
+<button class=primary id=make>Save app</button></section>
+</details><div id=error role=alert></div></article><footer>Generating another key will not restore an earlier safe. Keep the downloaded app. Clear the clipboard after pasting.</footer></main>
+<script>
+const el=id=>document.getElementById(id)
+const appName='time-safe-vAPP_VERSION.html'
+for(const id of ['upgrade','make'])el(id).textContent='Save '+appName
+const enc=async (fmt,k)=>btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey(fmt,k))))
+let pub
+el('gen').onclick=async()=>{
+ el('gen').disabled=true
+ try{
+ const pair=await crypto.subtle.generateKey({name:'RSA-OAEP',hash:'SHA-256',modulusLength:3072,publicExponent:new Uint8Array([1,0,1])},true,['encrypt','decrypt'])
+ pub=await enc('spki',pair.publicKey)
+ el('secret').value=await enc('pkcs8',pair.privateKey)
+ el('details').hidden=false
+ el('gen').hidden=true
+ }catch{el('error').textContent='Open this file in an up-to-date browser and retry.'}
+}
+el('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText(el('secret').value);el('status').textContent='Copied. Paste in Vercel, then overwrite your clipboard.'}
+ catch{el('secret').focus();el('secret').select();el('status').textContent='Copy the selected key using your browser’s Copy command.'}
+}
+
+let existing
+el('old').onchange=async()=>{
+ el('upgrade').hidden=true
+ el('error').textContent=el('found').textContent=''
+ try{
+  const f=el('old').files[0]
+  if(!f||f.size>4194304)throw Error()
+  const source=await f.text()
+  const urls=[...new Set(source.match(/https:\/\/[a-z0-9-]+\.vercel\.app\/api\/delay/g)||[])]
+  if(urls.length!==1)throw Error()
+  const all=[...new Set(source.match(/(?<=["'])[A-Za-z0-9+/]{550,580}={0,2}(?=["'])/g)||[])]
+  if(all.length!==1)throw Error()
+  const key=await crypto.subtle.importKey('spki',Uint8Array.from(atob(all[0]),c=>c.charCodeAt(0)),{name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt'])
+  if(key.algorithm.modulusLength!==3072)throw Error()
+  existing={key:all[0],host:new URL(urls[0]).host}
+  el('found').textContent='Confirm this is your worker before saving — '+existing.host
+  el('upgrade').hidden=false
+ }catch{el('error').textContent='Choose your current time-safe app (.html), not the setup page or a .safe file.'}
+}
+el('upgrade').onclick=()=>save(existing.host,existing.key)
+el('make').onclick=()=>{
+ const host=el('domain').value.trim().toLowerCase().replace(/^https:\/\//,'').replace(/\/$/,'')
+ if(!/^[a-z0-9][a-z0-9-]*\.vercel\.app$/.test(host)){el('error').textContent='Enter a Vercel production domain ending in .vercel.app without a path.';return}
+ save(host,pub)
+}
+function save(host,pub){
+ const html=atob('PAYLOAD').replaceAll('KEY_PLACEHOLDER_532',pub).replaceAll('https://placeholder.invalid/delay','https://'+host+'/api/delay')
+ const link=document.createElement('a')
+ link.download=appName
+ link.href=URL.createObjectURL(new Blob([Uint8Array.from(html,c=>c.charCodeAt(0))],{type:'text/html'}))
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+ el('error').textContent=''
+}
+</script></html>

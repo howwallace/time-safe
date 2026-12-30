@@ -2,11 +2,23 @@ import {prepare,encode,recover,time,downloadName} from './core.mjs'
 const chunk=4*1024*1024, header=8192, magic='TIME-SAFE/2\n'
 const utf=new TextEncoder(), text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
 function valid(ok){if(!ok)throw Error('Incomplete or invalid safe. Keep the original.')}
-export function pack(v){
- const {version,box,id,size,meta,salt,ticket,round,payload}=v
+export function payloadSize(size){return size+16*Math.ceil(size/chunk)}
+export function headerBytes(v){
+ const {version,box,id,size,meta,salt,ticket,round}=v
  const line=magic+JSON.stringify({version,box,id,size,meta,salt,ticket,round})
  valid(line.length<=header && /^[\x20-\x7e\n]+$/.test(line))
- return new Blob([line.padEnd(header),payload])
+ return utf.encode(line.padEnd(header))
+}
+export function pack(v){
+ return new Blob([headerBytes(v),v.payload])
+}
+export async function writeSafe(v,output,progress){
+ await output.write(headerBytes(v))
+ for(let start=0;start<v.payload.size;start+=chunk){
+  const part=v.payload.slice(start,start+chunk)
+  await output.write(part)
+  progress(start+part.size,v.payload.size)
+ }
 }
 export async function readSafe(file){
  const start=await file.slice(0,header).text()
@@ -20,7 +32,7 @@ export async function readSafe(file){
  const v=JSON.parse(start.slice(magic.length))
  validateEnvelope(v)
  valid(v.version===2 && typeof v.meta==='string' && v.meta.length<=4096)
- valid(Number.isSafeInteger(v.size)&&v.size>=0&&file.size===header+v.size+16*Math.ceil(v.size/chunk))
+ valid(Number.isSafeInteger(v.size)&&v.size>=0&&file.size===header+payloadSize(v.size))
  v.payload=file.slice(header)
  return v
 }
@@ -53,12 +65,17 @@ export async function lockFile(f,seconds,publicKey,id,output,progress,options){
   const {key,envelope}=await prepare(seconds,publicKey,id,options)
   const v={version:2,...envelope,size:f.size}
   v.meta=encode(await crypto.subtle.encrypt(params(v,0),key,utf.encode(f.name)))
+  if(options?.includeHeader)await output.write(headerBytes(v))
   await transform(v,f,key,output,progress,false)
   return v
 }
-export async function unlockFile(v,output,progress,password){
+export async function prepareUnlock(v,password){
  const key=await recover(v,password)
  const name=text.decode(await crypto.subtle.decrypt(params(v,0),key,Uint8Array.from(atob(v.meta),c=>c.charCodeAt(0))))
- await transform(v,v.payload,key,output,progress,true)
- return downloadName(name)
+ return {name:downloadName(name),write:(output,progress)=>transform(v,v.payload,key,output,progress,true)}
+}
+export async function unlockFile(v,output,progress,password){
+ const file=await prepareUnlock(v,password)
+ await file.write(output,progress)
+ return file.name
 }

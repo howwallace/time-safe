@@ -143,12 +143,37 @@ try{
  if(process.env.SNAPSHOT)await p.screenshot({path:process.env.SNAPSHOT})
  await p.fill('#pw','example-test')
  await p.fill('#confirm','example-test')
+ const useDownloads=async()=>{
+  if(await p.isVisible('#destination'))await p.selectOption('#destination','download')
+ }
  await p.setInputFiles('#pick',path+'test.bin')
+ await useDownloads()
  await p.click('#about')
  await p.click('#file')
  assert((await p.textContent('#queue span')).endsWith('test.bin'))
  await p.fill('#amount','15')
  await p.selectOption('#units','1')
+ if(engine==='firefox'){
+  // Enough space for the input alone, but not its authentication tags.
+  await p.evaluate(size=>{
+   const storage=navigator.storage
+   const estimate=storage.estimate.bind(storage)
+   storage.estimate=async()=>({quota:size+100,usage:100})
+   window.attempts=0
+   storage.persist=async()=>{
+    if(++window.attempts===1)return false
+    if(window.attempts===3)storage.estimate=estimate
+    return true
+   }
+  },data.length)
+  for(const attempt of [1,2]){
+   await p.click('#act')
+   await p.waitForSelector('#act:enabled')
+   assert.match(await p.innerText('#error'),/persistent storage/)
+   assert.equal(await p.evaluate(()=>window.attempts),attempt)
+   assert.equal(await p.innerText('#status'),'')
+  }
+ }
  await p.click('#act')
  const reset=async()=>{
   await p.click('#reset')
@@ -169,6 +194,7 @@ try{
   await p.goto(app)
   await p.click('#load')
   await p.setInputFiles('#pick',path+name)
+  await useDownloads()
   await p.click('#act')
   await check(action)
   assert.equal(await p.getAttribute('#save','download'),engine+'-'+name)
@@ -281,6 +307,7 @@ try{
  await p.click('#about')
  await p.click('#file')
  assert.equal(await p.locator('#queue button').count(),3)
+ await useDownloads()
  await p.fill('#pw','batch')
  await p.fill('#confirm','batch')
  await p.fill('#amount','15')
@@ -317,5 +344,136 @@ try{
  assert.equal(boxes.size,3)
  await reset()
  assert.equal(requests,2)
+ if(engine==='chromium'){
+  // Supply picker results backed by real browser file handles on a secure test origin.
+  const origin='https://local.test/'
+  await ctx.route(origin,r=>r.fulfill({contentType:'text/html',body:fs.readFileSync(path+'v3.html')}))
+  await p.goto(origin)
+  await p.evaluate(async()=>{
+   const dir=await navigator.storage.getDirectory()
+   window.dir=dir
+   window.destination=null
+   window.alternate=await dir.getDirectoryHandle('alternate',{create:true})
+   window.privateDir=await dir.getDirectoryHandle('private',{create:true})
+   window.prompts=0
+   window.showDirectoryPicker=async({mode})=>{
+    if(mode!=='readwrite'||!navigator.userActivation.isActive)throw Error('Missing write access or activation')
+    window.prompts++
+    if(!window.destination)throw new DOMException('Cancelled','AbortError')
+    return window.destination
+   }
+   for(const name of ['example.bin','example.bin.safe','empty']){
+    const handle=await dir.getFileHandle(name,{create:true})
+    const out=await handle.createWritable()
+    if(name==='example.bin')await out.write(new Blob([new Uint8Array(4194304),'end']))
+    if(name.endsWith('.safe'))await out.write('keep')
+    await out.close()
+   }
+   window.inputs=['example.bin']
+   window.read=async (name,source=dir)=>(await source.getFileHandle(name)).getFile()
+  })
+  const selectInputs=async tab=>{
+   await p.click('#'+tab)
+   await p.evaluate(async()=>{
+    const dt=new DataTransfer()
+    for(const name of window.inputs)dt.items.add(await window.read(name,window.source))
+    const pick=document.querySelector('#pick')
+    pick.files=dt.files
+    pick.dispatchEvent(new Event('change'))
+   })
+   assert.equal(await p.inputValue('#destination'),'folder')
+  }
+  await selectInputs('file')
+  await p.click('#act')
+  await p.waitForFunction(()=>document.querySelector('#error').textContent==='Cancelled.')
+  assert.equal(await p.locator('#queue button').count(),1)
+  await p.evaluate(()=>{window.destination=dir})
+  await p.fill('#amount','15')
+  await p.selectOption('#units','1')
+  await p.click('#act')
+  await check('Request unlock')
+  assert.equal(await p.isVisible('#save'),false)
+  assert.equal(await p.evaluate(async()=>(await read('example.bin.safe')).text()),'keep')
+  assert.equal(await p.evaluate(async()=>(await read('example.bin (2).safe')).size),4194307+8192+32)
+  await p.evaluate(()=>{
+   const proto=FileSystemWritableFileStream.prototype,write=proto.write
+   proto.write=function(){proto.write=write;throw Error('simulated failure')}
+  })
+  await p.click('#act')
+  await p.waitForSelector('#timedSave:enabled')
+  assert.match(await p.innerText('#error'),/simulated failure/)
+  await p.evaluate(()=>{window.destination=null})
+  await p.click('#timedSave')
+  await p.waitForSelector('#reset:enabled')
+  assert(await p.isVisible('#timedSave'))
+  assert.match(await p.innerText('#error'),/Cancelled/)
+  await p.evaluate(()=>{window.destination=alternate})
+  await p.click('#timedSave')
+  await p.waitForSelector('#timedSave',{state:'hidden'})
+  assert.equal(requests,3)
+  assert.equal(await p.evaluate(async()=>(await read('example.bin (2).timed.safe',alternate)).size),4194307+8192+32)
+  // Recover without resetting first. Cancelling must leave both encrypted folders untouched.
+  await p.evaluate(()=>{window.destination=null})
+  await p.click('#act')
+  await p.waitForSelector('#reset:enabled')
+  assert.equal(await p.innerText('#error'),'Cancelled.')
+  await p.evaluate(()=>{window.destination=privateDir})
+  await p.click('#act')
+  await p.waitForSelector('#reset:enabled')
+  assert.equal(await p.innerText('#error'),'')
+  assert(await p.evaluate(async()=>{
+   for(const folder of [dir,alternate]){
+    for await(const name of folder.keys())if(name.startsWith('Recovered - '))return false
+   }
+   return (await read('Recovered - example.bin',privateDir)).size===4194307
+  }))
+  await reset()
+  await p.evaluate(()=>{
+   window.source=alternate
+   window.inputs=['example.bin (2).timed.safe']
+   window.destination=dir
+  })
+  await selectInputs('load')
+  await p.click('#act')
+  await check('Unlock with drand')
+  await p.click('#act')
+  await p.waitForFunction(()=>document.querySelector('#title').textContent==='File verified'||document.querySelector('#error').textContent)
+  assert.equal(await p.innerText('#error'),'')
+  assert(await p.evaluate(async()=>{
+   const recovered=await read('Recovered - example.bin')
+   return recovered.size===4194307&&await recovered.slice(-3).text()==='end'
+  }))
+  await reset()
+  await p.evaluate(()=>{window.source=dir;window.inputs=['example.bin','empty']})
+  await selectInputs('file')
+  await p.click('#act')
+  await p.waitForSelector('#downloads .row')
+  assert.equal(await p.locator('#downloads .row').count(),2)
+  assert.equal(await p.evaluate(async()=>(await read('empty.safe')).size),8192)
+  assert.equal(await p.isVisible('#act'),false)
+  assert.equal(await p.evaluate(()=>window.prompts),8)
+  await reset()
+  // A failed request must not commit the choice of timed-copy destination.
+  await p.evaluate(()=>{window.inputs=['example.bin (2).safe']})
+  await selectInputs('load')
+  await p.click('#act')
+  await check('Request unlock')
+  invalidReply=true
+  await p.click('#act')
+  await p.waitForSelector('#reset:enabled')
+  assert.match(await p.innerText('#error'),/Invalid service reply/)
+  await p.evaluate(()=>{window.destination=null})
+  await p.click('#act')
+  await p.waitForSelector('#reset:enabled')
+  assert.equal(await p.innerText('#error'),'Cancelled.')
+  assert.equal(requests,3)
+  await p.evaluate(()=>{window.destination=privateDir})
+  await p.click('#act')
+  await p.waitForSelector('#reset:enabled')
+  assert.equal(await p.innerText('#error'),'')
+  assert.equal(requests,4)
+  assert.equal(await p.evaluate(async()=>(await read('example.bin (2).timed.safe',privateDir)).size),4194307+8192+32)
+  console.log('PASS direct locking, collision, timed retry, recovery, batch and destination reselection')
+ }
  console.log('PASS',engine)
 } finally {await browser.close();fs.rmSync(root,{recursive:true,force:true})}

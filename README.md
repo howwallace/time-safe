@@ -7,8 +7,10 @@ For example, require a 24-hour wait before retrieving an administrator password.
 ## Start here
 
 1. Download **time-safe.html** from [GitHub Releases](https://github.com/howwallace/time-safe/releases), or extract [time-safe.html](time-safe.html) from the source ZIP. Open the file in a current browser. It can run directly from a USB drive. No account, installation or setup is required.
-2. Choose **Lock text** or **Lock files**, choose a waiting period and optionally confirm a password. Lock locally and select **Save locked safe**. For a batch, save each file or allow multiple downloads for **Save all**.
-3. When ready, choose **Open safe**, load the locked copy and select **Request unlock**. The worker starts the wait when it processes your request. Select **Save timed safe** before closing. Keep both copies until recovery succeeds.
+2. Choose **Lock text** or **Lock files**, choose a waiting period and optionally confirm a password. Lock locally and choose a destination folder when prompted. For regular downloads, select **Save locked safe** or **Save all** for a batch.
+3. When ready, choose **Open safe**, load the locked copy and select **Request unlock**. The worker starts the wait when it processes your request. Check that the timed copy was saved before closing. Keep both copies until recovery succeeds.
+
+**Large files** — In a supported desktop browser, choose your files and click **Lock locally**. Select a destination folder when prompted. Time-safe streams the results there automatically, including the timed copy when you request access. At recovery, choose a private folder for the decrypted file. Firefox uses downloads and may ask for persistent storage to increase its temporary quota. See [Large files](GUIDE.md#large-files).
 
 At release, open the timed safe, enter any required password and choose **Unlock with drand** while online. The app uses the first Quicknet round at or after the deadline. Rounds are scheduled every three seconds. Publication and network delays can extend the wait. Nothing opens automatically.
 

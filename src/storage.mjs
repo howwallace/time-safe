@@ -5,6 +5,22 @@ async function directory(){
  if(!navigator.storage?.getDirectory||!navigator.locks)throw Error('Temporary storage unavailable. Use a normal window in a current browser.')
  return (await navigator.storage.getDirectory()).getDirectoryHandle('time-safe-stream-v2',{create:true})
 }
+// Firefox can lift its best-effort storage limit when persistence is granted.
+// Only preflight OPFS. Download blobs can work beyond the reported quota.
+export async function ensureSpace(bytes){
+ const storage=navigator.storage
+ if(!storage?.estimate||!globalThis.FileSystemFileHandle?.prototype?.createWritable)return
+ try{await directory()}catch{return}
+ async function available(){
+  const estimate=await storage.estimate().catch(()=>null)
+  return estimate?.quota-estimate?.usage
+ }
+ if(!(bytes>await available()))return
+ if(storage.persist&&await storage.persist().catch(()=>false)){
+  if(!(bytes>await available()))return
+ }
+ throw new DOMException('Insufficient browser storage.','QuotaExceededError')
+}
 async function sweep(){
  const dir=await directory()
  for await(const name of dir.keys()){

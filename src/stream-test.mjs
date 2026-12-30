@@ -1,6 +1,7 @@
 import {strict as assert} from 'node:assert'
 import {readFileSync} from 'node:fs'
 import {randomBytes,createHash} from 'node:crypto'
+import {outputName} from './direct.mjs'
 import {issue} from './test-delay.mjs'
 import {generate,time,seal,open,downloadName} from './core.mjs'
 import {readSafe,pack,lockFile,unlockFile} from './stream.mjs'
@@ -55,3 +56,20 @@ for(const [name,expected] of [['a\\b.txt','a_b.txt'],['\ufeff例.txt','\ufeff例
  assert.equal(Buffer.concat(out).toString(),'ok')
 }
 console.log('PASS safe download names, legacy file recovery and leading Unicode BOM')
+
+assert.equal(outputName('report.pdf.safe',2),'report.pdf (2).safe')
+assert.equal(outputName('Recovered - report.pdf',2),'Recovered - report (2).pdf')
+for(const stem of ['x'.repeat(241),'文😀'.repeat(35)]){
+ for(const [name,tail] of [
+  [stem+'.bin.safe','.bin (12).safe'],
+  [stem+'.bin.timed.safe','.bin (12).timed.safe'],
+  ['Recovered - '+stem+'.bin',' (12).bin']
+ ]){
+  const first=outputName(name),next=outputName(name,12)
+  assert(Buffer.byteLength(first)<=240&&Buffer.byteLength(next)<=240)
+  assert(next.endsWith(tail))
+  assert(!next.includes('�')&&Buffer.from(next).toString()===next)
+  assert.notEqual(first,next)
+ }
+}
+console.log('PASS long output names, UTF-8 boundaries, extensions and collisions')

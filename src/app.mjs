@@ -1,6 +1,7 @@
-import {pack,readSafe,lockFile,unlockFile,validateEnvelope} from './stream.mjs'
+import {pack,payloadSize,headerBytes,writeSafe,readSafe,lockFile,prepareUnlock,validateEnvelope} from './stream.mjs'
 import {checkTicket,readLimitedJson} from './network.mjs'
-import {clear,stageFile} from './storage.mjs'
+import {writeNew} from './direct.mjs'
+import {clear,ensureSpace,stageFile} from './storage.mjs'
 import {Buffer as B} from 'tlock-js'
 import {rsa,seal,open,time,check,maxDelay,encode} from './core.mjs'
 const $=id=>document.getElementById(id)
@@ -14,6 +15,17 @@ const keys=(async()=>{
  return {...pair,id}
 })()
 const files=[]
+const canWrite=!!(window.showDirectoryPicker&&navigator.locks&&globalThis.FileSystemFileHandle?.prototype.createWritable)
+let folder
+function direct(){return canWrite&&$('destination').value==='folder'}
+async function chooseDestination(){
+ try{return await showDirectoryPicker({mode:'readwrite'})}
+ catch(e){
+  if(e.name==='AbortError')throw Error('Cancelled.')
+  throw e
+ }
+}
+const quotaMessage='Browser storage limit reached. '+(canWrite?'Choose a destination folder instead of regular downloads and retry.':'Allow persistent storage and retry, or use a browser with folder write access.')
 let safeName=''
 function fade(list){
  list.classList.toggle('fade',list.scrollHeight-list.clientHeight-list.scrollTop>1)
@@ -27,6 +39,8 @@ function selection(){
  const picking=mode==='file'
  const count=picking?files.length:0
  const f=$('pick').files[0]
+ show('destination',canWrite&&!!(count||f))
+ show('fallback',!canWrite&&!!(count||f))
  $('browse').classList.toggle('compact',!!count)
  say('filename',picking?(count?'Add more files ('+count+' selected)':'Choose files'):(f?.name||'Choose a safe'))
  say('sub',picking?'One .safe per file. Filenames stay visible.':f?'Choose another file':'Locked or timed .safe file')
@@ -74,8 +88,10 @@ function choose(m){
  $('options').classList.toggle('inactive',m==='load')
  $('guide').classList.toggle('inactive',m!=='load')
  say('error','')
+ show('destination',false)
+ show('fallback',false)
  if(m==='about')return
- if(mode!==m)$('pick').value=''
+ if(mode!==m){folder=null;$('pick').value=''}
  mode=m
  $('pick').multiple=m==='file'
  $('pick').accept=m==='load'?'.safe':''
@@ -152,7 +168,7 @@ function download(blob,name,label){
  Object.assign($('save'),{href:url,download:name,textContent:label})
  show('save',true)
 }
-function render(){
+function render(saved=false){
  show('start',false);show('reset',true)
  wipe();show('title',true);show('hint',true)
  show('challenge',!!(v.ticket&&v.salt))
@@ -176,9 +192,27 @@ function render(){
   if(v.salt)$('hint').textContent+=' You’ll need your password to open the safe.'
   say('act','Request unlock')
  }
+ if(direct()&&v.version===2){
+  clearDownload()
+  if(!folder)say('hint',v.ticket?'The time lock expires at '+new Date(time(v.round)).toLocaleString()+'. Choose a private folder for the decrypted file when unlocking.':'Select Request unlock and choose where to save the timed copy. The countdown starts after you choose a folder.')
+  if(saved)say('hint','Saved '+safeName+' in '+folder.name+'. '+$('hint').textContent)
+  return
+ }
  download(v.version===2?pack(v):new Blob([JSON.stringify(v)]),safeName,v.ticket?'Save timed safe':'Save locked safe')
 }
+async function retryTimed(){
+ await saveTimed(await chooseDestination())
+}
+async function saveTimed(destination){
+ show('timedSave',true)
+ const file=await writeNew(destination,safeName,out=>writeSafe(v,out,progress))
+ show('timedSave',false)
+ say('hint','Saved '+file.name+' in '+destination.name+'. The time lock expires at '+new Date(time(v.round)).toLocaleString()+'. Choose a private folder for the decrypted file when unlocking.')
+}
 $('reset').onclick=()=>{
+ folder=null
+ $('destination').value='folder'
+ show('timedSave',false)
  safeName=''
  for(const a of $('downloads').querySelectorAll('a'))URL.revokeObjectURL(a.href)
  $('downloads').replaceChildren()
@@ -192,6 +226,9 @@ function progress(done,total){
  $('meter').value=done/total
  say('status',Math.floor(100*done/total)+'% ('+Math.ceil(done/1048576)+' of '+Math.ceil(total/1048576)+' MiB)')
  show('busy',true)
+}
+function lockToFolder(f,seconds,publicKey,id,update,options){
+ return writeNew(folder,f.name+'.safe',out=>lockFile(f,seconds,publicKey,id,out,update,{...options,includeHeader:true}))
 }
 async function lockBatch(seconds,publicKey,id,options){
  const names=new Set(),suffix=new Map()
@@ -207,6 +244,12 @@ async function lockBatch(seconds,publicKey,id,options){
   }
   update(0,1)
   try{
+   if(folder){
+    const saved=await lockToFolder(f,seconds,publicKey,id,update,options)
+    fileRow('downloads',saved.name).append('Saved')
+    made++
+    continue
+   }
    const {value,file}=await stageFile(out=>lockFile(f,seconds,publicKey,id,out,update,options),storage)
    const blob=pack({...value,payload:file})
    const base=f.name.normalize().toLowerCase()
@@ -224,7 +267,7 @@ async function lockBatch(seconds,publicKey,id,options){
   }catch(e){
    if(e.message==='Cancelled.')break
    const failure=document.createElement('p')
-   failure.textContent=f.name+' — '+(e.name==='QuotaExceededError'?'Insufficient temporary storage.':e.message)
+   failure.textContent=f.name+' — '+(!direct()&&e.name==='QuotaExceededError'?quotaMessage:e.message)
    $('downloads').append(failure)
    if(e.name==='QuotaExceededError')break
   }
@@ -240,6 +283,11 @@ async function lockBatch(seconds,publicKey,id,options){
  for(const id of ['title','hint','downloads','reset'])show(id,true)
  fade($('downloads'))
  say('title',made===count?count+' files locked':made+' of '+count+' files locked')
+ if(folder){
+  say('hint','Saved in '+folder.name+'. Open each safe to request unlock.')
+  show('act',false)
+  return
+ }
  say('hint','Open each safe and select Request unlock to start its countdown. Allow multiple downloads or save individually. Check your downloads before clearing.')
  say('act','Save all')
 }
@@ -262,9 +310,17 @@ async function run(){
    const options={password:$('pw').value}
    if(options.password!==$('confirm').value)throw Error('Passwords do not match.')
    check(seconds)
+   if(mode==='file')folder=direct()?await chooseDestination():null
    const {id,publicKey}=await keys
    if(mode==='file'){
+    if(!folder)await ensureSpace(files.reduce((total,file)=>total+payloadSize(file.size),0))
     if(files.length>1)return lockBatch(seconds,publicKey,id,options)
+    if(folder){
+     const saved=await lockToFolder(f,seconds,publicKey,id,progress,options)
+     safeName=saved.name
+     v=await readSafe(saved)
+     return render(true)
+    }
     safeName=f.name+'.safe'
     const {value,file}=await stageFile(out=>lockFile(f,seconds,publicKey,id,out,progress,options))
     v={...value,payload:file}
@@ -279,6 +335,8 @@ async function run(){
   }
   render()
  }else if(stage==='sealed'){
+  // A folder chosen for a reopened safe belongs to this request only.
+  const timedFolder=v.version===2&&direct()?(folder??await chooseDestination()):null
   const {id}=await keys
   if(v.id!==id)throw Error('Use the time-safe app that created this safe.')
   const res=await fetch(ENDPOINT,{method:'POST',body:v.box,credentials:'omit',redirect:'error',signal:AbortSignal.timeout(20000)})
@@ -290,21 +348,30 @@ async function run(){
    if(!timed.ticket)throw Error()
    validateEnvelope(timed)
    checkTicket(timed.ticket,timed.round)
-   if(timed.version===2)pack(timed)
+   if(timed.version===2)headerBytes(timed)
   }catch{throw Error('Invalid service reply. Keep your locked copy.')}
   safeName=safeName.slice(0,-5)+'.timed.safe'
   v=timed
   render()
+  if(timedFolder)await saveTimed(timedFolder)
  }else{
   const password=$('answer').value
   if(v.salt&&!password){say('error','Enter the password to unlock.');return}
   if(v.version===2){
-   const {value:name,file}=await stageFile(out=>unlockFile(v,out,progress,password))
+   // Never implicitly write plaintext to the encrypted safe's destination.
+   const recoveryFolder=direct()?await chooseDestination():null
+   if(!recoveryFolder)await ensureSpace(v.size)
+   const unlocked=await prepareUnlock(v,password)
+   const write=out=>unlocked.write(out,progress)
+   const file=recoveryFolder?await writeNew(recoveryFolder,'Recovered - '+unlocked.name,write):(await stageFile(write)).file
    clearInterval(timer);$('answer').value='';show('challenge',false)
    say('title','File verified')
    say('hint','Select Save decrypted file. When the download finishes, select Clear and start over to remove temporary data.')
    for(const id of ['act','clock'])show(id,false)
-   download(file,name,'Save decrypted file')
+   if(recoveryFolder){
+    show('timedSave',false)
+    say('hint','Saved '+file.name+' in '+recoveryFolder.name+'.')
+   }else download(file,unlocked.name,'Save decrypted file')
    return
   }
   const {name,data}=await open(v,password)
@@ -317,12 +384,25 @@ async function run(){
  }
 }
 let working=false
-$('act').onclick=async()=>{
+$('act').onclick=()=>perform(run)
+$('timedSave').onclick=()=>perform(retryTimed)
+async function perform(action){
  if(working)return
  working=true
  say('error','')
  for(const e of document.querySelectorAll('button,textarea,input,select'))e.disabled=true
- try{await run()}catch(e){say('error',e.message==='Cancelled.'?e.message:e.name==='QuotaExceededError'?'Insufficient temporary storage. Free disk space and retry.':stage==='timed'?'Could not unlock. Check the password if used, the file and your connection.':e.message)}
+ const requesting=stage==='sealed'
+ try{await action()}catch(e){
+  let message=e.message
+  if(action===retryTimed||requesting&&stage==='timed'){
+   message='Timed copy not saved. '+message+' Retry to choose a folder without restarting the countdown.'
+  }
+  else if(!direct()&&e.name==='QuotaExceededError')message=quotaMessage
+  else if(stage==='timed'&&e.message!=='Cancelled.'){
+   message='Could not unlock. Check the password if used, the file and your connection.'+(direct()&&v.version===2?' Check folder access and disk space.':'')
+  }
+  say('error',message)
+ }
  finally{
   working=false;show('busy',false)
   for(const e of document.querySelectorAll('button,textarea,input,select'))e.disabled=false

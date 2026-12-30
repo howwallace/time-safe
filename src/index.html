@@ -37,7 +37,8 @@ h1{font:490 26px/1.25 'Space Grotesk',sans-serif;letter-spacing:-.6px;margin:0}#
 ::placeholder{color:#6b7379;opacity:1}
 nav .on{color:#303a41}
 #note,#delay>*,#passrow input,#answer{background-color:#fdfdfd}
-#hint{min-height:42px;font-size:14px;line-height:1.5;margin:10px 0 0}
+#destination,#timedSave{margin-top:10px;font-size:14px;height:auto;min-height:40px;overflow-wrap:anywhere}
+#hint{overflow-wrap:anywhere;min-height:42px;font-size:14px;line-height:1.5;margin:10px 0 0}
 #act:disabled{background:#eff1f3;color:#5b646d;opacity:1}
 #save{background:#465059;color:white;font-weight:535}
 #act:not(:disabled):not([hidden])+#save{background:#eff1f3;color:#32383f}
@@ -84,7 +85,7 @@ footer{font-size:13px;line-height:1.38}
 </div>
 <ol id=guide class=inactive>
 <li>Choose your .safe file and select Open safe.</li>
-<li>If prompted, select Request unlock, then Save timed safe.</li>
+<li>If prompted, select Request unlock and save the timed copy.</li>
 <li>When the time lock expires, enter your password if prompted and select Unlock with drand.</li>
 </ol></div>
 <div id=info hidden>
@@ -102,5 +103,5 @@ footer{font-size:13px;line-height:1.38}
 <div id=clock hidden></div><div id=result hidden></div>
 <div id=challenge hidden><label for=answer>Safe password</label><input id=answer type=password autocomplete=off placeholder="Enter password"></div>
 <div hidden id=busy><progress id=meter max=1></progress><small id=status></small></div>
-<button id=act>Lock locally</button><a hidden id=save>Save safe</a><button hidden id=reset>Clear and start over</button><div role=alert id=error></div></article>
+<button id=act>Lock locally</button><a hidden id=save>Save safe</a><select hidden id=destination aria-label="Save method"><option value=folder>Choose destination folder</option><option value=download>Use regular downloads</option></select><p hidden id=fallback>This browser uses downloads. Large files may require permission for persistent storage. Clear temporary files after saving.</p><button hidden id=timedSave>Retry saving timed safe</button><button hidden id=reset>Clear and start over</button><div role=alert id=error></div></article>
 <footer id=foot>Unlocking requires an internet connection.</footer></main><script>/*APP*/</script></html>
